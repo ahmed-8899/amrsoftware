@@ -1,0 +1,1191 @@
+/* Universal Reset */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--amr-master-bg, #0f172a);
+  color: var(--amr-master-color, #f6f7fa);
+  background-image: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* 1. TOP BAR */
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 60px;
+  padding: 0 20px;
+  background-color: rgba(249, 250, 251, 0.28);
+  border-bottom: 1px solid rgba(249, 250, 251, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 1000;
+}
+
+.top-bar-left,
+.top-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.app-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.logo-img {
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* 2. APP CONTAINER */
+.app-container {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  margin-top: 60px;
+  min-height: calc(100vh - 60px);
+  width: 100%;
+  transition: grid-template-columns 0.3s ease;
+  background: transparent;
+}
+
+/* 3. SIDEBAR */
+.sidebar {
+  grid-column: 1;
+  width: 260px;
+  height: calc(100vh - 60px);
+  position: sticky;
+  top: 60px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: transparent;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 20px 0 0 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: width 0.3s ease, padding 0.3s ease;
+}
+
+.sidebar .menu-group {
+  position: relative;
+  margin-bottom: 15px;
+  padding: 0 15px;
+}
+
+.main-head {
+  font-size: 11px;
+  font-weight: bold;
+  opacity: 0.75;
+  letter-spacing: 0.5px;
+  margin-bottom: 20px;
+  padding-left: 4px;
+}
+
+.master-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  cursor: pointer;
+  border-radius: 6px;
+  font-weight: 500;
+  user-select: none;
+  margin-bottom: 10px;
+  transition: background 0.2s;
+  font-size: 15px;
+}
+
+.master-head:hover {
+  background-color: rgba(134, 143, 157, 0.45);
+}
+
+.master-head-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.menu-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  filter: var(--amr-icon-filter, brightness(0) invert(1));
+}
+
+.logo-img,
+.login-logo {
+  filter: none !important;
+}
+
+
+.icon-btn {
+  background-color: transparent;
+  color: inherit;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.icon-btn:hover {
+  background-color: rgba(114, 121, 129, 0.5);
+}
+
+.arrow {
+  font-size: 12px;
+  transition: transform 0.2s ease;
+}
+
+.master-head.collapsed .arrow {
+  transform: rotate(-90deg);
+}
+
+/* 4. SUB-LINKS DROPDOWN */
+.sub-links {
+  list-style: none;
+  padding-left: 36px;
+  margin: 4px 0 8px 0;
+}
+
+.sub-links.is-hidden {
+  display: none;
+}
+
+.sub-links li {
+  margin: 4px 0;
+}
+
+.sub-links a {
+  text-decoration: none;
+  color: inherit;
+  font-size: 13px;
+  display: block;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s;
+}
+
+.sub-links a:hover {
+  background-color: rgba(143, 148, 154, 0.45);
+}
+
+/* 5. RIGHT CONTENT AREA */
+.content-area {
+  grid-column: 2;
+  padding: 20px 30px 30px 30px;
+  background-color: transparent;
+  min-height: calc(100vh - 60px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.view-panel {
+  display: none;
+  color: var(--amr-master-color, #f6f7fa);
+  margin-top: 0;
+  padding-top: 0;
+  margin-left: 20px;
+}
+
+.view-panel.active {
+  display: block;
+}
+
+#sidebarToggle {
+  color: inherit;
+  background-color: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+#sidebarToggle:hover {
+  background-color: rgba(109, 146, 183, 0.45);
+}
+
+/* ==========================================
+   SIDEBAR COLLAPSED STATE STYLES
+   ========================================== */
+body.sidebar-collapsed .app-container {
+  grid-template-columns: 80px 1fr;
+}
+
+body.sidebar-collapsed .sidebar {
+  width: 80px;
+  padding: 20px 8px 0 8px;
+  overflow: visible;
+  text-align: center;
+}
+
+body.sidebar-collapsed .sidebar .master-text,
+body.sidebar-collapsed .sidebar .main-head,
+body.sidebar-collapsed .sidebar .arrow {
+  display: none;
+}
+
+body.sidebar-collapsed .master-head {
+  justify-content: center;
+  padding: 12px 0;
+}
+
+body.sidebar-collapsed .master-head-content {
+  justify-content: center;
+}
+
+body.sidebar-collapsed .sidebar .sub-links {
+  position: absolute;
+  left: 78px;
+  top: 0;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  width: 200px;
+  padding: 10px 12px;
+  z-index: 99999;
+  text-align: left;
+}
+
+body.sidebar-collapsed .sidebar .sub-links:not(.is-hidden) {
+  display: block;
+  max-height: 300px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.user-popup.is-hidden {
+  display: none;
+}
+
+.popup-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.user-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.user-email {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.popup-divider {
+  border: none;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.15);
+  margin: 12px 0;
+}
+
+.popup-body {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.logout-btn {
+  width: 100%;
+  background-color: #f50c0c;
+  color: #fbf9f9;
+  border: none;
+  padding: 8px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.logout-btn:hover {
+  background-color: #efb6b6;
+  color: #0f172a;
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+}
+
+.user-avatar:hover {
+  background-color: rgba(109, 146, 183, 0.55);
+  transform: scale(1.05);
+}
+
+/* Subheads headers */
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  margin-top: -5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  padding-bottom: 15px;
+}
+
+.panel-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  filter: var(--amr-icon-filter, brightness(0) invert(1));
+}
+
+.panel-header h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Active Users Indicator Badge */
+.sidebar-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(34, 197, 94, 0.15);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4ade80;
+}
+
+.blink-dot {
+  width: 8px;
+  height: 8px;
+  background-color: #22c55e;
+  border-radius: 50%;
+  display: inline-block;
+  box-shadow: 0 0 6px #22c55e;
+  animation: pulse-green 1.5s infinite;
+}
+
+@keyframes pulse-green {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+  }
+  70% {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+}
+
+/* Settings Menu Wrapper & Popup Styling */
+.settings-menu-container {
+  position: relative;
+  display: inline-block;
+}
+
+.settings-popup {
+  position: absolute;
+  top: 60px;
+  right: 0;
+  width: 230px;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  padding: 15px;
+  z-index: 2000;
+  text-align: left;
+}
+
+.settings-popup.is-hidden {
+  display: none;
+}
+
+.settings-popup .popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.settings-popup .wallpaper-option {
+  width: 100%;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: inherit;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+  transition: background 0.2s;
+}
+
+.settings-popup .wallpaper-option:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.settings-popup .upload-label {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-top: 4px;
+  display: block;
+}
+
+.settings-popup input[type="file"] {
+  font-size: 11px;
+  width: 100%;
+  cursor: pointer;
+}
+
+/* User Profile Popup Styling */
+.user-menu-container {
+  position: relative;
+  display: inline-block;
+}
+
+.user-popup {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  width: 240px;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  padding: 15px;
+  z-index: 999999;
+  text-align: left;
+}
+
+/* Login Overlay Styling */
+.login-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 9999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-overlay.is-hidden {
+  display: none;
+}
+
+.login-card {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 30px;
+  border-radius: 12px;
+  width: 380px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.login-logo {
+  height: 45px;
+  width: auto;
+  margin-bottom: 15px;
+  border-radius: 8px;
+}
+
+.login-header h2 {
+  font-size: 18px;
+  margin-bottom: 5px;
+}
+
+.login-header p {
+  font-size: 12px;
+  opacity: 0.75;
+  margin-bottom: 20px;
+}
+
+.form-group {
+  text-align: left;
+  margin-bottom: 15px;
+}
+
+.form-group label {
+  font-size: 12px;
+  display: block;
+  margin-bottom: 5px;
+}
+
+.login-input {
+  width: 100%;
+  padding: 10px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  color: inherit;
+  font-size: 14px;
+}
+
+.login-btn {
+  width: 100%;
+  background: #4f46e5;
+  color: #ffffff;
+  border: none;
+  padding: 11px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 10px;
+  transition: background 0.2s;
+}
+
+.login-btn:hover {
+  background: #6366f1;
+}
+
+/* Sidebar Bottom User Footer */
+.sidebar-user-footer {
+  margin-top: auto;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 14px 15px;
+  background: rgba(136, 138, 143, 0.9);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+}
+
+body.sidebar-collapsed .sidebar-user-footer {
+  justify-content: center;
+  padding: 12px 0;
+}
+
+body.sidebar-collapsed .sidebar-user-footer > div:last-child {
+  display: none;
+}
+
+/* Permissions Checkbox List */
+.permissions-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 15px;
+  border-radius: 6px;
+  max-height: 450px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.permission-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.permission-checkbox-label input[type="checkbox"] {
+  accent-color: #4f46e5;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+/* Editable Table Comments Input Styling */
+.table-comment-input {
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: inherit;
+  padding: 6px 10px;
+  border-radius: 4px;
+  width: 100%;
+  font-size: 12px;
+  transition: border-color 0.2s;
+}
+
+.table-comment-input:focus {
+  outline: none;
+  border-color: #4f46e5;
+}
+
+/* ==========================================
+   PRINT MEDIA STYLING
+   ========================================== */
+@media print {
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+  .top-bar,
+  .sidebar,
+  .print-action-bar,
+  button {
+    display: none;
+  }
+  .app-container {
+    display: block;
+    margin-top: 0;
+  }
+  .content-area {
+    padding: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .view-panel {
+    display: none;
+    margin-left: 0;
+    color: #000000;
+  }
+  .view-panel.active {
+    display: block;
+    color: #000000;
+  }
+  table {
+    width: 100%;
+    color: #000000;
+  }
+  th,
+  td {
+    border-bottom: 1px solid #000;
+  }
+}
+
+
+/* ============================================================================
+   AMR MANAGEMENT SYSTEM - UNIFORM DASHBOARD & THEME STYLES
+   ============================================================================ */
+
+/* Root container for the dashboard view: sets master color variable and spacing */
+#dashboard-view {
+  --amr-master-color: #ffffff;
+  color: var(--amr-master-color);
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+/* Ensures padding and borders stay inside declared width/height across all dashboard elements */
+#dashboard-view *,
+#dashboard-view *::before,
+#dashboard-view *::after {
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   TOP BAR & CONTROLS
+   -------------------------------------------------------------------------- */
+
+/* Flex header row holding the title block on the left and action controls on the right */
+.dash-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* Main dashboard heading */
+.dash-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Secondary description line beneath the main title */
+.dash-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+/* Container for color picker, reset button, filter/refresh buttons, and checkbox toggle */
+.dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Groups the color picker control and reset button together */
+.dash-color-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Pill/button wrapper around the color label and native color input */
+.dash-color-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.8);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Makes clicking the text label open the color picker */
+.dash-color-picker-btn label {
+  cursor: pointer;
+}
+
+/* Native <input type="color"> swatch sizing and border cleanup */
+.dash-color-picker-btn input[type="color"] {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Shared styling for the Reset color button and general dashboard action buttons */
+.dash-color-reset-btn,
+.dash-btn {
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(30, 41, 59, 0.9);
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Hover state for Reset and action buttons */
+.dash-color-reset-btn:hover,
+.dash-btn:hover {
+  background: rgba(51, 65, 85, 0.95);
+}
+
+/* Label wrapper for the Transparent Boxes checkbox toggle */
+.dash-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.8);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Checkbox control for toggling transparent box mode */
+.dash-toggle-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   UNIFORM KPI GRID & BOXES
+   -------------------------------------------------------------------------- */
+
+/* 4-column KPI layout on wide screens */
+.dash-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* Drops KPI grid to 2 columns on medium screens */
+@media (max-width: 900px) {
+  .dash-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Stacks KPI cards into a single column on small screens */
+@media (max-width: 520px) {
+  .dash-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Individual KPI card with minimum height, full row stretch, and left accent bar */
+.dash-kpi-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 68px;
+  height: 100%;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border-left-width: 5px;
+  border-left-style: solid;
+}
+
+/* Uppercase metric label inside a KPI card; truncates long text with ellipsis */
+.dash-kpi-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Main numeric or summary metric value inside a KPI card */
+.dash-kpi-value {
+  margin-top: 4px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --------------------------------------------------------------------------
+   PANELS
+   -------------------------------------------------------------------------- */
+
+/* Outer section wrapper for subheads, charts, and activity feed */
+.dash-panel {
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+/* Header row inside panels that pair a title with a badge or button */
+.dash-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* Panel heading; bottom margin is removed when nested inside .dash-panel-head */
+.dash-panel-title {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.dash-panel-head .dash-panel-title {
+  margin-bottom: 0;
+}
+
+/* Pill badge showing the active subhead filter state */
+.dash-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* --------------------------------------------------------------------------
+   UNIFORM SUBHEADS GRID & CARDS
+   -------------------------------------------------------------------------- */
+
+/* Responsive auto-filling grid where every card in a row matches the tallest card's height */
+.dash-subheads-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  grid-auto-rows: 1fr;
+}
+
+/* Clickable subhead card displaying module name, description, balance, and Open button */
+.dash-subhead-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 92px;
+  height: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border-left-width: 5px;
+  border-left-style: solid;
+  cursor: pointer;
+}
+
+/* White outline ring highlighting the currently selected filter subhead */
+.dash-subhead-card.is-selected {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* Top row of a subhead card holding name and Module tag */
+.dash-subhead-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Subhead title text */
+.dash-subhead-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Small tag next to the subhead name */
+.dash-subhead-pill {
+  font-size: 0.65rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: none;
+  flex-shrink: 0;
+}
+
+/* Short subhead description clamped to roughly two lines */
+.dash-subhead-sub {
+  font-size: 0.72rem;
+  opacity: 0.88;
+  line-height: 1.25;
+  max-height: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bottom row of a subhead card holding amount on the left and Open button on the right */
+.dash-subhead-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+}
+
+/* Formatted subhead total amount */
+.dash-subhead-amt {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* Button inside each subhead card to jump straight to that subhead view */
+.dash-open-btn {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(110, 121, 148, 0.55);
+  color: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   TWO-COLUMN CHARTS GRID
+   -------------------------------------------------------------------------- */
+
+/* Side-by-side chart panels on desktop */
+.dash-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+/* Stacks chart panels vertically below 768px */
+@media (max-width: 768px) {
+  .dash-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Prevents extra bottom margin when panels sit inside the charts grid */
+.dash-charts-grid .dash-panel {
+  margin-bottom: 0;
+}
+
+/* Canvas drawing surface for account and subhead bar charts */
+.dash-canvas {
+  display: block;
+  width: 100%;
+  height: 185px;
+  border-radius: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   RECENT ACTIVITY
+   -------------------------------------------------------------------------- */
+
+/* Vertical stack of recent ledger/bill activity items */
+.dash-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Single row showing entry title, metadata, and amount */
+.dash-activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 6px;
+}
+
+/* Entry primary label */
+.dash-activity-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Subhead, account, and date metadata line */
+.dash-activity-meta {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+/* Right-aligned entry amount */
+.dash-activity-amt {
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Fallback message when no records match the active filter */
+.dash-empty {
+  padding: 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  opacity: 0.8;
+}
+
+/* --------------------------------------------------------------------------
+   PER-BOX VERY LIGHT ACCENT TINT IN TRANSPARENT MODE
+   -------------------------------------------------------------------------- */
+
+#dashboard-view.boxes-transparent .dash-box,
+#dashboard-view.boxes-transparent .dash-kpi-box,
+#dashboard-view.boxes-transparent .dash-subhead-card {
+  background-image: none !important;
+  backdrop-filter: none !important;
+}
+
+/* KPI Boxes - very light tint of each box's accent color */
+#dashboard-view.boxes-transparent .kpi-expense {
+  background: color-mix(in srgb, #16A34A 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .kpi-subhead {
+  background: color-mix(in srgb, #DC2626 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .kpi-loans {
+  background: color-mix(in srgb, #2563EB 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .kpi-staff {
+  background: color-mix(in srgb, #EA580C 30%, transparent) !important;
+}
+
+/* Subhead Cards - very light tint of each subhead's accent color */
+#dashboard-view.boxes-transparent .sub-settlement {
+  background: color-mix(in srgb, #C026D3 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-nawaz {
+  background: color-mix(in srgb, #F59E0B 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-umer {
+  background: color-mix(in srgb, #0891B2 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-abubakar {
+  background: color-mix(in srgb, #7C3AED 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-sadia_jabeen {
+  background: color-mix(in srgb, #E11D48 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-rehana_andleed {
+  background: color-mix(in srgb, #DB2777 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-record_files {
+  background: color-mix(in srgb, #CA8A04 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-pepsi {
+  background: color-mix(in srgb, #0284C7 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-ledger {
+  background: color-mix(in srgb, #D97706 30%, transparent) !important;
+}
+
+#dashboard-view.boxes-transparent .sub-reports {
+  background: color-mix(in srgb, #B91C1C 30%, transparent) !important;
+}
