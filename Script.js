@@ -3,19 +3,6 @@ window.toggleSidebar = function() {
   document.body.classList.toggle('sidebar-collapsed');
 };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 // ============================================================================
 // AMR MANAGEMENT SYSTEM - FULL-APP DASHBOARD & MASTER THEME MODULE
 // ============================================================================
