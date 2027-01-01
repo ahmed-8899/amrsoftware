@@ -6972,13 +6972,281 @@ window.toggleSidebar = function() {
     modal.style.display = 'flex';
   };
 
-  // --------------------------------------------------------------------------
-  // 7. ACCOUNT CRUD, RENAME PROPAGATION & INITIAL BALANCE HEADER
-  // Edit here to change adding, editing, renaming, or deleting accounts, or
-  // updating Initial Balance summary headers.
-  // --------------------------------------------------------------------------
+
+// ==========================================================================
+// 0B. SUBHEAD RENDER BRIDGE FOR ADD ACCOUNTS VIEW (PRESERVES DESIGN)
+// ==========================================================================
+(function () {
+  if (window.__amrSubheadBridgeInstalled) return;
+  window.__amrSubheadBridgeInstalled = true;
+
+  function esc(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getAccountsNow() {
+    try {
+      if (sessionStorage.getItem('__amr_wipe_accounts_flag') === '1') return [];
+      const raw = localStorage.getItem('amr_accounts_list');
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return Array.isArray(window.amrAccounts) ? window.amrAccounts : [];
+  }
+
+  function bindDelegation(tbody) {
+    if (!tbody || tbody.dataset.amr0BDelegated === '1') return;
+    tbody.dataset.amr0BDelegated = '1';
+
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-amr-action][data-amr-id]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-amr-action');
+      const id = btn.getAttribute('data-amr-id');
+      if (!id) return;
+
+      if (action === 'edit' && typeof window.editAmrAccount === 'function') {
+        window.editAmrAccount(id);
+      } else if (action === 'delete' && typeof window.deleteAmrAccount === 'function') {
+        window.deleteAmrAccount(id);
+      }
+    });
+  }
+
+  function paintStyledAccountsTable(accounts) {
+    const host = document.getElementById('add-accounts-view') || document;
+    const tbody =
+      document.getElementById('accountsTableBody') ||
+      host.querySelector('tbody[id*="account" i], tbody');
+    if (!tbody) return;
+
+    bindDelegation(tbody);
+
+    if (!accounts.length) {
+      tbody.innerHTML =
+        '<tr><td colspan="4" style="padding:12px;text-align:center;color:#94a3b8;">No accounts added yet.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = accounts
+      .map((acc) => {
+        const name = typeof acc === 'string' ? acc : acc?.name || '';
+        const section =
+          typeof acc === 'object' ? (acc?.section || acc?.type || 'Bank Account') : 'Bank Account';
+        const bal =
+          typeof acc === 'object' ? Number(acc?.balance ?? acc?.openingBalance ?? 0) || 0 : 0;
+        const id = typeof acc === 'object' ? (acc?.id || name) : name;
+
+        return `
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.08);">
+            <td style="padding:12px 10px;font-weight:500;color:#fff;">${esc(name)}</td>
+            <td style="padding:12px 10px;color:#818cf8;">${esc(section)}</td>
+            <td style="padding:12px 10px;color:#4ade80;font-weight:600;">${bal.toFixed(2)}</td>
+            <td style="padding:12px 10px;text-align:right;white-space:nowrap;">
+              <button type="button" data-amr-action="edit" data-amr-id="${esc(id)}" style="background:#2563eb;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;margin-right:4px;">Edit</button>
+              <button type="button" data-amr-action="delete" data-amr-id="${esc(id)}" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;">Delete</button>
+            </td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function renderSubheadAccounts() {
+    const accounts = getAccountsNow();
+
+    // Prefer the app's own renderer if it exists and isn't looping back into us
+    if (
+      typeof window.renderAccountsTable === 'function' &&
+      !window.renderAccountsTable.__from0B
+    ) {
+      try {
+        window.renderAccountsTable(accounts);
+      } catch (_) {}
+    } else {
+      paintStyledAccountsTable(accounts);
+    }
+
+    if (typeof window.updateInitialBalanceHeader === 'function') {
+      try { window.updateInitialBalanceHeader(accounts); } catch (_) {}
+    }
+  }
+
+  window.renderSubheadAccounts = renderSubheadAccounts;
+
+  window.addEventListener('amr_accounts_updated', renderSubheadAccounts);
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key.includes('account')) renderSubheadAccounts();
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderSubheadAccounts);
+  } else {
+    renderSubheadAccounts();
+  }
+})();
+
+// ==========================================================================
+// 7A. ADD / EDIT / RENAME / DELETE ACCOUNTS & INITIAL BALANCE HEADER
+// ==========================================================================
+(function () {
+  if (window.__amrSection7AInstalled) return;
+  window.__amrSection7AInstalled = true;
+
+  const PRIMARY_KEY = 'amr_accounts_list';
+  const ACCOUNT_MIRROR_KEYS =
+    window.__amrAccountMirrorKeys ||
+    (window.__amrAccountMirrorKeys = Object.freeze([
+      'amr_accounts_v1',
+      'amr_add_accounts_v1',
+      'amr_add_accounts'
+    ]));
+
+  const RAW_SET_LS = Storage.prototype.setItem;
+  const RAW_REM_LS = Storage.prototype.removeItem;
+  const RAW_SET_SS = sessionStorage.setItem.bind(sessionStorage);
+  const RAW_REM_SS = sessionStorage.removeItem.bind(sessionStorage);
+
+  window.__amrDeletingSingleAccount = Boolean(window.__amrDeletingSingleAccount);
+
+  function setWipeFlag(active) {
+    try {
+      if (active) RAW_SET_SS('__amr_wipe_accounts_flag', '1');
+      else RAW_REM_SS('__amr_wipe_accounts_flag');
+    } catch (_) {}
+  }
+
+  function clearAccountMirrorKeys() {
+    ACCOUNT_MIRROR_KEYS.forEach((k) => {
+      try { RAW_REM_LS.call(localStorage, k); } catch (_) {}
+    });
+  }
+
+  function normalizeAccountList(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    return raw
+      .map((item, idx) => {
+        if (typeof item === 'string') {
+          const name = item.trim();
+          if (!name) return null;
+          let id = `acc_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'item'}_${idx}`;
+          while (seen.has(id)) id = `${id}_d`;
+          seen.add(id);
+          return { id, name, section: 'Bank Account', balance: 0 };
+        }
+        if (item && typeof item === 'object') {
+          const name = String(item.name || '').trim();
+          if (!name) return null;
+          let id =
+            String(item.id || '').trim() ||
+            `acc_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'item'}_${idx}`;
+          while (seen.has(id)) id = `${id}_d`;
+          seen.add(id);
+          return {
+            id,
+            name,
+            section: String(item.section || item.type || 'Bank Account').trim() || 'Bank Account',
+            balance: Number(item.balance ?? item.openingBalance ?? 0) || 0
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }
+
+  function writeAccountsSafe(list) {
+    const normalized = normalizeAccountList(list);
+    setWipeFlag(normalized.length === 0);
+
+    try {
+      RAW_SET_LS.call(localStorage, PRIMARY_KEY, JSON.stringify(normalized));
+      if (normalized.length === 0) {
+        RAW_REM_SS('__amr_accounts_backup_json');
+      } else {
+        RAW_SET_SS('__amr_accounts_backup_json', JSON.stringify(normalized));
+      }
+    } catch (_) {}
+
+    if (typeof window.syncAccountKeys === 'function') {
+      try { window.syncAccountKeys(normalized); } catch (_) {}
+    } else {
+      const names = normalized.map((a) => a.name);
+      ACCOUNT_MIRROR_KEYS.forEach((k) => {
+        try {
+          if (names.length) RAW_SET_LS.call(localStorage, k, JSON.stringify(names));
+          else RAW_REM_LS.call(localStorage, k);
+        } catch (_) {}
+      });
+    }
+
+    if (typeof window.saveAccountsList === 'function' && !window.saveAccountsList.__7cGuard) {
+      try {
+        const res = window.saveAccountsList(normalized);
+        if (Array.isArray(res)) {
+          window.amrAccounts = normalizeAccountList(res);
+          return window.amrAccounts;
+        }
+      } catch (_) {}
+    }
+
+    window.amrAccounts = normalized;
+    return normalized;
+  }
+
+  function readAccountsSafe() {
+    try {
+      const raw = localStorage.getItem(PRIMARY_KEY);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return normalizeAccountList(parsed);
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function notifyAccountChange(list, detail = {}) {
+    const normalized = normalizeAccountList(list);
+    if (typeof window.refreshAllAccountTargets === 'function') {
+      try { window.refreshAllAccountTargets(normalized, { writePrimary: false, silent: true }); } catch (_) {}
+    }
+    if (typeof window.forceRepaintAccountsUI === 'function') {
+      try { window.forceRepaintAccountsUI(normalized); } catch (_) {}
+    } else if (typeof window.renderSubheadAccounts === 'function') {
+      try { window.renderSubheadAccounts(); } catch (_) {}
+    }
+    if (typeof window.refreshAllViews === 'function') {
+      try { window.refreshAllViews(normalized); } catch (_) {}
+    }
+    if (typeof window.emitSyncEvents === 'function') {
+      try { window.emitSyncEvents(detail); } catch (_) {}
+    }
+    try {
+      window.dispatchEvent(
+        new CustomEvent('amr_accounts_updated', {
+          detail: { accounts: normalized, ...detail }
+        })
+      );
+    } catch (_) {}
+  }
+
+  // --- 7A.1 RENAME PROPAGATION ---
   function renameAccountInStores(oldName, newName) {
-    if (!oldName || !newName || normalizeAccountKey(oldName) === normalizeAccountKey(newName)) {
+    if (
+      !oldName ||
+      !newName ||
+      typeof window.normalizeAccountKey !== 'function' ||
+      typeof window.matchesAccount !== 'function' ||
+      typeof window.readArray !== 'function' ||
+      typeof window.writeArray !== 'function' ||
+      window.normalizeAccountKey(oldName) === window.normalizeAccountKey(newName)
+    ) {
       return;
     }
 
@@ -6987,7 +7255,7 @@ window.toggleSidebar = function() {
       const copy = { ...item };
       let changed = false;
       fields.forEach((f) => {
-        if (matchesAccount(copy[f], oldName)) {
+        if (window.matchesAccount(copy[f], oldName)) {
           copy[f] = newName;
           changed = true;
         }
@@ -6995,38 +7263,28 @@ window.toggleSidebar = function() {
       return changed ? copy : item;
     };
 
-    writeArray(
-      GENERAL_LEDGER_KEY,
-      readArray(GENERAL_LEDGER_KEY).map((r) =>
-        updateFields(r, ['account', 'subhead', 'bankSource'])
-      )
-    );
+    const keyMaps = [
+      [window.GENERAL_LEDGER_KEY, ['account', 'subhead', 'bankSource']],
+      [window.EXPENSE_KEY, ['account', 'bankAccount', 'subhead']],
+      [window.SETTLEMENT_KEY, ['bankAccount']],
+      [window.RAW_MATERIAL_KEY, ['account', 'subhead']],
+      [window.HR_EXPENSE_KEY, ['account', 'subhead']]
+    ];
 
-    const nextExp = readArray(EXPENSE_KEY).map((r) =>
-      updateFields(r, ['account', 'bankAccount', 'subhead'])
-    );
-    writeArray(EXPENSE_KEY, nextExp);
+    keyMaps.forEach(([key, fields]) => {
+      if (!key) return;
+      window.writeArray(key, window.readArray(key).map((r) => updateFields(r, fields)));
+    });
+
     if (Array.isArray(window.dailyExpenseRecords)) {
       window.dailyExpenseRecords = window.dailyExpenseRecords.map((r) =>
         updateFields(r, ['account', 'bankAccount', 'subhead'])
       );
     }
-
-    writeArray(
-      SETTLEMENT_KEY,
-      readArray(SETTLEMENT_KEY).map((r) => updateFields(r, ['bankAccount']))
-    );
-
-    writeArray(
-      RAW_MATERIAL_KEY,
-      readArray(RAW_MATERIAL_KEY).map((r) => updateFields(r, ['account', 'subhead']))
-    );
-
-    writeArray(
-      HR_EXPENSE_KEY,
-      readArray(HR_EXPENSE_KEY).map((r) => updateFields(r, ['account', 'subhead']))
-    );
   }
+
+  // --- 7A.2 EDIT ACCOUNT MODAL ---
+  let editingAccountId = null;
 
   function ensureEditAccountModal() {
     let modal = document.getElementById('amrEditAccountModal');
@@ -7071,9 +7329,7 @@ window.toggleSidebar = function() {
       editingAccountId = null;
     };
 
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) closeModal();
-    });
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
     modal.querySelector('#amrCloseEditAccountBtn')?.addEventListener('click', closeModal);
     modal.querySelector('#amrCancelEditAccountBtn')?.addEventListener('click', closeModal);
 
@@ -7082,25 +7338,20 @@ window.toggleSidebar = function() {
       if (!editingAccountId) return;
 
       const name = (modal.querySelector('#editAccNameInput')?.value || '').trim();
-      const section =
-        (modal.querySelector('#editAccSectionInput')?.value || '').trim() || 'Bank Account';
-      const balance = toNum(modal.querySelector('#editAccBalanceInput')?.value, 0);
+      const section = (modal.querySelector('#editAccSectionInput')?.value || '').trim() || 'Bank Account';
+      const balance = Number(modal.querySelector('#editAccBalanceInput')?.value ?? 0) || 0;
+      if (!name) return alert('Please enter a valid account or head name.');
 
-      if (!name) {
-        alert('Please enter a valid account or head name.');
-        return;
-      }
+      const keyOf = (s) =>
+        typeof window.normalizeAccountKey === 'function'
+          ? window.normalizeAccountKey(s)
+          : String(s || '').trim().toLowerCase();
 
-      let accounts = window.getAmrAccounts();
+      let accounts = readAccountsSafe();
       const duplicate = accounts.some(
-        (acc) =>
-          acc.id !== editingAccountId &&
-          normalizeAccountKey(acc.name) === normalizeAccountKey(name)
+        (acc) => acc.id !== editingAccountId && keyOf(acc.name) === keyOf(name)
       );
-      if (duplicate) {
-        alert('An account or head with this name already exists!');
-        return;
-      }
+      if (duplicate) return alert('An account or head with this name already exists!');
 
       let oldName = '';
       accounts = accounts.map((acc) => {
@@ -7109,23 +7360,27 @@ window.toggleSidebar = function() {
         return { ...acc, name, section, balance };
       });
 
-      if (oldName && normalizeAccountKey(oldName) !== normalizeAccountKey(name)) {
+      const saved = writeAccountsSafe(accounts);
+      if (oldName && keyOf(oldName) !== keyOf(name)) {
         renameAccountInStores(oldName, name);
       }
 
-      saveAccountsList(accounts);
       closeModal();
-      refreshAllViews(accounts);
-      emitSyncEvents({ accountName: name });
+      notifyAccountChange(saved, { accountName: name });
     });
 
     return modal;
   }
 
+  // --- 7A.3 EDIT & DELETE SINGLE ACCOUNT ---
   window.editAmrAccount = function (idOrName) {
-    const accounts = window.getAmrAccounts();
+    const accounts = readAccountsSafe();
     const target = accounts.find(
-      (acc) => String(acc.id) === String(idOrName) || matchesAccount(acc.name, idOrName)
+      (acc) =>
+        String(acc.id) === String(idOrName) ||
+        (typeof window.matchesAccount === 'function'
+          ? window.matchesAccount(acc.name, idOrName)
+          : String(acc.name || '').toLowerCase() === String(idOrName || '').toLowerCase())
     );
     if (!target) return;
 
@@ -7133,151 +7388,854 @@ window.toggleSidebar = function() {
     const modal = ensureEditAccountModal();
     modal.querySelector('#editAccNameInput').value = target.name || '';
     modal.querySelector('#editAccSectionInput').value = target.section || 'Bank Account';
-    modal.querySelector('#editAccBalanceInput').value = toNum(target.balance, 0).toFixed(2);
+    modal.querySelector('#editAccBalanceInput').value = String(Number(target.balance) || 0);
     modal.style.display = 'flex';
   };
 
   window.deleteAmrAccount = function (idOrName) {
-    const accounts = window.getAmrAccounts();
-    const target = accounts.find(
-      (acc) => String(acc.id) === String(idOrName) || matchesAccount(acc.name, idOrName)
-    );
-    if (!target) return;
+    if (window.__amrDeletingSingleAccount) return;
+    window.__amrDeletingSingleAccount = true;
+    try {
+      const accounts = readAccountsSafe();
+      const target = accounts.find(
+        (acc) =>
+          String(acc.id) === String(idOrName) ||
+          (typeof window.matchesAccount === 'function'
+            ? window.matchesAccount(acc.name, idOrName)
+            : String(acc.name || '').toLowerCase() === String(idOrName || '').toLowerCase())
+      );
+      if (!target) return;
+      if (!confirm(`Are you sure you want to delete "${target.name}"?`)) return;
 
-    if (!confirm(`Are you sure you want to delete "${target.name}"?`)) return;
-
-    const remaining = accounts.filter((acc) => acc.id !== target.id);
-    saveAccountsList(remaining);
-    refreshAllViews(remaining);
-    emitSyncEvents({ deletedAccount: target.name });
+      const remaining = accounts.filter((acc) => acc.id !== target.id);
+      const saved = writeAccountsSafe(remaining);
+      if (!saved.length) clearAccountMirrorKeys();
+      notifyAccountChange(saved, { deletedAccount: target.name });
+    } finally {
+      window.__amrDeletingSingleAccount = false;
+    }
   };
 
+  // --- 7A.4 INITIAL BALANCE HEADER ---
   function findInitialBalanceHeaders() {
     const matches = new Set();
-
     [
-      'initialBalanceHeader',
-      'initialBalanceValue',
-      'initialBalanceDisplay',
-      'accountsInitialBalance',
-      'accInitialBalance',
-      'totalInitialBalance',
-      'accountsTotalBalance'
+      'initialBalanceHeader', 'initialBalanceValue', 'initialBalanceDisplay',
+      'accountsInitialBalance', 'accInitialBalance', 'totalInitialBalance', 'accountsTotalBalance'
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) matches.add(el);
     });
 
     const scope =
-      document
-        .getElementById('accountsTableBody')
-        ?.closest('section, .view, .tab-pane, .card, .panel, div') || document;
+      document.getElementById('accountsTableBody')?.closest('section, .view, .tab-pane, .card, .panel, div') || document;
 
-    scope
-      .querySelectorAll('h1, h2, h3, h4, h5, h6, th, label, span, div, p')
-      .forEach((el) => {
-        const id = (el.id || '').toLowerCase();
-        const cls = (el.className || '').toString().toLowerCase();
-        const txt = (el.textContent || '').trim().toLowerCase();
-
-        if (
-          id.includes('initialbalance') ||
-          id.includes('initial-balance') ||
-          id.includes('totalbalance') ||
-          cls.includes('initial-balance') ||
-          cls.includes('initialbalance') ||
-          (txt.includes('initial balance') && txt.length <= 80 && el.children.length <= 2)
-        ) {
-          matches.add(el);
-        }
-      });
+    scope.querySelectorAll('h1, h2, h3, h4, h5, h6, th, label, span, div, p').forEach((el) => {
+      const id = (el.id || '').toLowerCase();
+      const cls = (el.className || '').toString().toLowerCase();
+      const txt = (el.textContent || '').trim().toLowerCase();
+      if (
+        id.includes('initialbalance') || id.includes('initial-balance') || id.includes('totalbalance') ||
+        cls.includes('initial-balance') || cls.includes('initialbalance') ||
+        (txt.includes('initial balance') && txt.length <= 80 && el.children.length <= 2)
+      ) {
+        matches.add(el);
+      }
+    });
 
     return Array.from(matches);
   }
 
   window.updateInitialBalanceHeader = function (accountsList) {
-    const accounts = Array.isArray(accountsList) ? accountsList : window.getAmrAccounts();
-    const totalBalance = accounts.reduce(
-      (sum, acc) => sum + window.getAmrAccountBalance(acc),
-      0
-    );
-    const formatted = formatSigned(totalBalance);
+    const accounts = Array.isArray(accountsList) ? accountsList : readAccountsSafe();
+    const totalBalance = accounts.reduce((sum, acc) => {
+      if (typeof window.getAmrAccountBalance === 'function') {
+        return sum + (Number(window.getAmrAccountBalance(acc)) || 0);
+      }
+      return sum + (Number(acc?.balance ?? acc?.openingBalance ?? 0) || 0);
+    }, 0);
+
+    const formatted =
+      typeof window.formatSigned === 'function'
+        ? window.formatSigned(totalBalance)
+        : `${totalBalance < 0 ? '-' : ''}${Math.abs(totalBalance).toFixed(2)}`;
 
     findInitialBalanceHeaders().forEach((el) => {
       const target = el.querySelector(
         '[data-initial-balance], [data-total-balance], .initial-balance-amount, .balance-value, span:last-child, strong, b'
       );
-
-      if (target && target !== el) {
-        target.textContent = formatted;
-      } else {
-        const raw = (el.textContent || '').trim();
-        const colonIdx = raw.indexOf(':');
-        if (colonIdx !== -1 && raw.toLowerCase().includes('initial balance')) {
-          el.textContent = `${raw.slice(0, colonIdx + 1).trim()} ${formatted}`;
-        } else if (raw.toLowerCase() === 'initial balance') {
-          el.textContent = `Initial Balance: ${formatted}`;
-        } else {
-          el.textContent = formatted;
-        }
-      }
-
+      if (target && target !== el) target.textContent = formatted;
+      else el.textContent = `Initial Balance: ${formatted}`;
       el.style.color = totalBalance < 0 ? '#f87171' : '#4ade80';
     });
   };
 
+  // --- 7A.5 CLEAN ADD ACCOUNT FORM BIND (GUARDED WITHOUT CLONING) ---
   function setupAddAccountForm() {
     const form =
       document.getElementById('amrAddAccountForm') ||
       document.getElementById('addAccountForm') ||
       document.querySelector('#add-accounts-view form');
-    if (!form || form.dataset.amrAccountBound === '1') return;
-    form.dataset.amrAccountBound = '1';
+    if (!form || form.dataset.amrSection7ABound === '1') return;
+    form.dataset.amrSection7ABound = '1';
 
     form.addEventListener('submit', (e) => {
+      if (e.defaultPrevented) return;
       e.preventDefault();
 
       const nameInput =
-        document.getElementById('accNameInput') ||
-        document.getElementById('accountNameInput') ||
+        form.querySelector('#accNameInput, #accountNameInput, #amrAccountName, input[name="accountName"]') ||
         form.querySelector('input[type="text"]');
-      const sectionInput =
-        document.getElementById('accSectionInput') || form.querySelector('select');
+      const sectionInput = form.querySelector('#accSectionInput, select');
       const balanceInput =
-        document.getElementById('accBalanceInput') ||
-        document.getElementById('openingBalanceInput') ||
-        form.querySelector('input[type="number"]');
+        form.querySelector('#accBalanceInput, #openingBalanceInput, #accountOpeningBalance, input[type="number"]');
 
-      const name = (nameInput?.value || '').trim();
-      const section = (sectionInput?.value || 'Bank Account').trim();
-      const balance = toNum(balanceInput?.value, 0);
+      const name = String(nameInput?.value || '').trim();
+      const section = String(sectionInput?.value || 'Bank Account').trim() || 'Bank Account';
+      const balance = Number(balanceInput?.value ?? 0) || 0;
+      if (!name) return alert('Please enter a valid account name.');
+
+      const keyOf = (s) =>
+        typeof window.normalizeAccountKey === 'function'
+          ? window.normalizeAccountKey(s)
+          : String(s || '').trim().toLowerCase();
+      const slug =
+        typeof window.slugify === 'function'
+          ? window.slugify(name)
+          : name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+
+      const accounts = readAccountsSafe();
+      if (accounts.some((acc) => keyOf(acc.name) === keyOf(name))) {
+        return alert('An account with this name already exists!');
+      }
+
+      accounts.push({
+        id: `acc_${slug || 'item'}_${Date.now().toString(36)}`,
+        name,
+        section,
+        balance
+      });
+      const saved = writeAccountsSafe(accounts);
+
+      form.reset();
+      if (balanceInput) balanceInput.value = '0.00';
+
+      notifyAccountChange(saved, { accountName: name });
+    });
+  }
+
+  window.clearAccountMirrorKeys = clearAccountMirrorKeys;
+  window.setupAddAccountForm = setupAddAccountForm;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupAddAccountForm);
+  } else {
+    setupAddAccountForm();
+  }
+})();
+
+// ==========================================================================
+// 7B. MASTER HEAD CASCADE DELETE + INSTANT UI REPAINT (COMPLETE SECTION)
+// ==========================================================================
+(() => {
+  if (window.__amrSection7BLoaded) {
+    if (typeof window.populateMasterHeadSelect === 'function') {
+      window.populateMasterHeadSelect();
+    }
+    return;
+  }
+  window.__amrSection7BLoaded = true;
+
+  const PRIMARY_ACCOUNTS_KEY = 'amr_accounts_list';
+  const ACCOUNT_MIRROR_KEYS = [
+    'amr_accounts_v1',
+    'amr_add_accounts_v1',
+    'amr_add_accounts'
+  ];
+
+  const STORAGE_KEYS_BY_HEAD = {
+    ACCOUNTS: [
+      PRIMARY_ACCOUNTS_KEY,
+      ...ACCOUNT_MIRROR_KEYS,
+      'amr_account_ledgers_v1'
+    ],
+    BANKS: ['amr_settlement_records', 'amr_statement_records'],
+    INVENTORIES: ['amr_pepsi_records', 'amr_archive_files'],
+    HR: [
+      'amr_hr_employees_v1',
+         'amr_hr_attendance_locked_v1',
+      'amr_hr_departments_v1',
+      'amr_hr_loans_v1',
+      'amr_hr_loan_ledger_v1',
+      'amr_hr_advance_loan_account_v1',
+      'amr_hr_salary_adjustments_v1'
+    ],
+    REPORTS: [
+      'amr_general_ledger',
+      'amr_voucher_sequence_v1',
+      'amr_voucher_counters_v1'
+    ]
+  };
+
+  const MASTER_HEAD_ALIASES = {
+    ACCOUNT: 'ACCOUNTS',
+    ACCOUNTS: 'ACCOUNTS',
+    BANK: 'BANKS',
+    BANKS: 'BANKS',
+    BANK_ACCOUNTS: 'BANKS',
+    BILL: 'BILLS',
+    BILLS: 'BILLS',
+    TAX: 'TAX',
+    TAXES: 'TAX',
+    SECTION_BILLS: 'SECTION BILLS',
+    SECTION_BILL: 'SECTION BILLS',
+    INVENTORY: 'INVENTORIES',
+    INVENTORIES: 'INVENTORIES',
+    HR: 'HR',
+    HR_RECORDS: 'HR',
+    REPORT: 'REPORTS',
+    REPORTS: 'REPORTS'
+  };
+
+  const DEFAULT_SPECS = {
+    ACCOUNTS: { sections: ['Bank Account', 'Cash Account', 'Asset', 'Liability', 'Equity'], patterns: [] },
+    BANKS: { sections: ['Banks', 'Bank Settlement'], patterns: [] },
+    BILLS: { sections: ['Bills', 'Utility Bill'], patterns: [] },
+    TAX: { sections: ['Tax'], patterns: [] },
+    'SECTION BILLS': { sections: ['Section Bills'], patterns: [] },
+    INVENTORIES: { sections: ['Inventory', 'Inventories'], patterns: [] },
+    HR: { sections: ['HR'], patterns: [] },
+    REPORTS: { sections: ['Reports'], patterns: [] }
+  };
+
+  const MASTER_HEAD_LABELS = {
+    ACCOUNTS: 'Accounts (All)',
+    BANKS: 'Banks',
+    BILLS: 'Bills',
+    TAX: 'Tax',
+    'SECTION BILLS': 'Section Bills',
+    INVENTORIES: 'Inventories',
+    HR: 'HR',
+    REPORTS: 'Reports'
+  };
+
+  function escHtml(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getSpecs() {
+    const base =
+      window.MASTER_HEAD_SPECS && typeof window.MASTER_HEAD_SPECS === 'object'
+        ? window.MASTER_HEAD_SPECS
+        : DEFAULT_SPECS;
+    return { ...DEFAULT_SPECS, ...base };
+  }
+
+  function resolveMasterKey(rawValue) {
+    const raw = String(rawValue || '').trim();
+    if (!raw) return '';
+    const norm = raw.toUpperCase().replace(/[\s-]+/g, '_');
+    if (MASTER_HEAD_ALIASES[norm]) return MASTER_HEAD_ALIASES[norm];
+    const upper = raw.toUpperCase();
+    return Object.prototype.hasOwnProperty.call(getSpecs(), upper) ? upper : upper;
+  }
+
+  function safeParseArray(raw) {
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function populateMasterHeadSelect() {
+    const select = document.getElementById('masterHeadDeleteSelect');
+    if (!select) return;
+
+    const specs = getSpecs();
+    const keys = Object.keys(specs);
+    const existingValues = new Set(Array.from(select.options).map((o) => resolveMasterKey(o.value)));
+
+    if (!select.options.length) {
+      const ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = 'Select Master Head';
+      select.appendChild(ph);
+    }
+
+    keys.forEach((key) => {
+      if (existingValues.has(key)) return;
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = MASTER_HEAD_LABELS[key] || key;
+      select.appendChild(opt);
+    });
+  }
+
+  function clearInMemoryStoresForMasterHead(masterKey) {
+    const moduleArrays = {
+      INVENTORIES: ['dailyExpenseRecords', 'rawMaterialRecords', 'pepsiRecords'],
+      BANKS: ['settlementRecords', 'statementRecords'],
+      BILLS: ['billRecords'],
+      HR: ['hrEmployees', 'hrAttendanceRecords', 'hrLoanRecords'],
+      REPORTS: ['generalLedgerRecords']
+    };
+
+    if (masterKey === 'ACCOUNTS') {
+      ['amrAccounts', 'accountsList', ...(moduleArrays.REPORTS || [])].forEach((key) => {
+        if (Array.isArray(window[key])) window[key] = [];
+      });
+      return;
+    }
+
+    (moduleArrays[masterKey] || []).forEach((key) => {
+      if (Array.isArray(window[key])) window[key] = [];
+    });
+  }
+
+  function clearStorageKeysForMasterHead(masterKey) {
+    const setLS = Storage.prototype.setItem;
+    const remLS = Storage.prototype.removeItem;
+
+    const targetKeys =
+      masterKey === 'ACCOUNTS'
+        ? Array.from(new Set(Object.values(STORAGE_KEYS_BY_HEAD).flat()))
+        : STORAGE_KEYS_BY_HEAD[masterKey] || [];
+
+    targetKeys.forEach((key) => {
+      try {
+        if (key === PRIMARY_ACCOUNTS_KEY) {
+          setLS.call(localStorage, key, '[]');
+        } else {
+          remLS.call(localStorage, key);
+        }
+      } catch (_) {}
+    });
+  }
+
+  function bindAccountsTableDelegation(tbody) {
+    if (!tbody || tbody.dataset.amr7BDelegated === '1') return;
+    tbody.dataset.amr7BDelegated = '1';
+
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-amr-action][data-amr-id]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-amr-action');
+      const id = btn.getAttribute('data-amr-id');
+      if (!id) return;
+
+      if (action === 'edit' && typeof window.editAmrAccount === 'function') {
+        window.editAmrAccount(id);
+      } else if (action === 'delete' && typeof window.deleteAmrAccount === 'function') {
+        window.deleteAmrAccount(id);
+      }
+    });
+  }
+
+  function forceRepaintAccountsUI(list) {
+    const accounts = Array.isArray(list) ? list : [];
+    const tbody = document.getElementById('accountsTableBody');
+
+    if (tbody) {
+      bindAccountsTableDelegation(tbody);
+
+      if (!accounts.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="4" style="padding:12px;text-align:center;color:#94a3b8;">No accounts added yet.</td></tr>';
+      } else {
+        tbody.innerHTML = accounts
+          .map(
+            (a) => `
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.08);">
+            <td style="padding:12px 10px;font-weight:500;color:#fff;">${escHtml(a.name)}</td>
+            <td style="padding:12px 10px;color:#818cf8;">${escHtml(a.section || a.type || 'Bank Account')}</td>
+            <td style="padding:12px 10px;color:#4ade80;font-weight:600;">${(Number(a.balance ?? a.openingBalance ?? 0) || 0).toFixed(2)}</td>
+            <td style="padding:12px 10px;text-align:right;white-space:nowrap;">
+              <button type="button" data-amr-action="edit" data-amr-id="${escHtml(a.id)}" style="background:#2563eb;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;margin-right:4px;">Edit</button>
+              <button type="button" data-amr-action="delete" data-amr-id="${escHtml(a.id)}" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;">Delete</button>
+            </td>
+          </tr>`
+          )
+          .join('');
+      }
+    }
+
+    if (typeof window.updateInitialBalanceHeader === 'function') {
+      try {
+        window.updateInitialBalanceHeader(accounts);
+      } catch (_) {}
+    }
+  }
+
+  function refreshAfterMasterHead(list, detail) {
+    const accounts = Array.isArray(list) ? list : [];
+
+    populateMasterHeadSelect();
+
+    if (typeof window.refreshAllAccountTargets === 'function') {
+      try {
+        window.refreshAllAccountTargets(accounts, { writePrimary: false, silent: true });
+      } catch (_) {}
+    }
+    if (typeof window.renderSubheadAccounts === 'function') {
+      try {
+        window.renderSubheadAccounts();
+      } catch (_) {}
+    }
+
+    forceRepaintAccountsUI(accounts);
+
+    if (typeof window.emitSyncEvents === 'function') {
+      try {
+        window.emitSyncEvents(detail);
+      } catch (_) {}
+    }
+  }
+
+  function captureHeadSnapshot(masterKey, currentAccounts) {
+    const keys =
+      masterKey === 'ACCOUNTS'
+        ? Array.from(new Set(Object.values(STORAGE_KEYS_BY_HEAD).flat()))
+        : STORAGE_KEYS_BY_HEAD[masterKey] || [];
+
+    const snapshot = {};
+    keys.forEach((k) => {
+      try {
+        const val = localStorage.getItem(k);
+        if (val !== null) snapshot[k] = val;
+      } catch (_) {}
+    });
+
+    return {
+      id: 'mh_bak_' + Date.now(),
+      masterKey,
+      deletedAt: new Date().toISOString(),
+      accounts: masterKey === 'ACCOUNTS' ? [...currentAccounts] : [],
+      storageSnapshot: snapshot
+    };
+  }
+
+  function deleteMasterHeadCascade() {
+    const select = document.getElementById('masterHeadDeleteSelect');
+    const masterKey = resolveMasterKey(select?.value);
+    const specs = getSpecs();
+
+    if (!masterKey || !specs[masterKey]) {
+      alert('Please select a valid master head first.');
+      return;
+    }
+
+    const isAllAccountsHead = masterKey === 'ACCOUNTS';
+    const currentAccounts = safeParseArray(localStorage.getItem(PRIMARY_ACCOUNTS_KEY));
+
+    if (!confirm(`Delete records for master head "${masterKey}"?`)) return;
+
+    const backupEntry = captureHeadSnapshot(masterKey, currentAccounts);
+
+    try {
+      const setLS = Storage.prototype.setItem;
+      const headBackups = safeParseArray(localStorage.getItem('amr_master_head_backups'));
+      headBackups.unshift(backupEntry);
+      setLS.call(localStorage, 'amr_master_head_backups', JSON.stringify(headBackups.slice(0, 25)));
+
+      const deletedBackups = safeParseArray(localStorage.getItem('amr_deleted_master_backups_v1'));
+      deletedBackups.unshift(backupEntry);
+      setLS.call(localStorage, 'amr_deleted_master_backups_v1', JSON.stringify(deletedBackups.slice(0, 25)));
+    } catch (_) {}
+
+    if (isAllAccountsHead) {
+      try {
+        Storage.prototype.setItem.call(sessionStorage, '__amr_wipe_accounts_flag', '1');
+        Storage.prototype.removeItem.call(sessionStorage, '__amr_accounts_backup_json');
+      } catch (_) {}
+    }
+
+    clearInMemoryStoresForMasterHead(masterKey);
+    clearStorageKeysForMasterHead(masterKey);
+
+    if (isAllAccountsHead) {
+      window.amrAccounts = [];
+      refreshAfterMasterHead([], {
+        action: 'master_head_deleted',
+        masterKey,
+        removedCount: currentAccounts.length
+      });
+    } else {
+      window.amrAccounts = currentAccounts;
+      refreshAfterMasterHead(currentAccounts, {
+        action: 'master_head_deleted',
+        masterKey,
+        removedCount: 0
+      });
+    }
+
+    if (select) select.value = '';
+  }
+
+  function hookDeleteModalOpeners() {
+    document.addEventListener('click', (e) => {
+      const trigger = e.target.closest(
+        '[data-open-delete-modal], [data-target*="delete" i], [id*="deleteRecord" i], [id*="deleteMaster" i]'
+      );
+      if (trigger) {
+        setTimeout(populateMasterHeadSelect, 0);
+      }
+    });
+  }
+
+  window.resolveMasterKey = resolveMasterKey;
+  window.populateMasterHeadSelect = populateMasterHeadSelect;
+  window.clearInMemoryStoresForMasterHead = clearInMemoryStoresForMasterHead;
+  window.clearStorageKeysForMasterHead = clearStorageKeysForMasterHead;
+  window.forceRepaintAccountsUI = forceRepaintAccountsUI;
+  window.refreshAfterMasterHead = refreshAfterMasterHead;
+  window.deleteMasterHeadCascade = deleteMasterHeadCascade;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', populateMasterHeadSelect);
+  } else {
+    populateMasterHeadSelect();
+  }
+  window.addEventListener('load', populateMasterHeadSelect, { once: true });
+  hookDeleteModalOpeners();
+})();
+
+ // ==========================================================================
+// 7C. HARD PERSISTENCE & INSTANT REPAINT LOCK (COMPLETE SECTION)
+// ==========================================================================
+(() => {
+  if (window.__amr7CLoaded) return;
+  window.__amr7CLoaded = true;
+
+  const KEY = 'amr_accounts_list';
+  const MIRRORS = ['amr_accounts_v1', 'amr_add_accounts_v1', 'amr_add_accounts'];
+  const WIPE_FLAG = '__amr_wipe_accounts_flag';
+  const BACKUP_FLAG = '__amr_accounts_backup_json';
+
+  const setLS = Storage.prototype.setItem;
+  const remLS = Storage.prototype.removeItem;
+
+  let repainting = false;
+  let lastSavedJson = '';
+
+  const parseList = (raw) => {
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  };
+
+  const makeAccountId = (name, idx = 0) => {
+    const slug = String(name || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return `acc_${slug || 'item'}_${Date.now().toString(36)}_${idx}`;
+  };
+
+  const normList = (arr) => {
+    if (!Array.isArray(arr)) return [];
+    const seenIds = new Set();
+
+    return arr
+      .map((item, idx) => {
+        if (typeof item === 'string') {
+          const name = item.trim();
+          if (!name) return null;
+          let id = makeAccountId(name, idx);
+          while (seenIds.has(id)) id = `${id}_d`;
+          seenIds.add(id);
+          return { id, name, section: 'Bank Account', balance: 0 };
+        }
+        if (item && typeof item === 'object') {
+          const name = String(item.name || '').trim();
+          if (!name) return null;
+          let id = String(item.id || '').trim() || makeAccountId(name, idx);
+          while (seenIds.has(id)) id = `${id}_d`;
+          seenIds.add(id);
+          return {
+            id,
+            name,
+            section: String(item.section || item.type || 'Bank Account').trim() || 'Bank Account',
+            balance: Number(item.balance ?? item.openingBalance ?? 0) || 0
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  };
+
+  const saveBackup = (list) => {
+    try {
+      const json = JSON.stringify(normList(list));
+      setLS.call(sessionStorage, BACKUP_FLAG, json);
+      lastSavedJson = json;
+    } catch (_) {}
+  };
+
+  const readBackup = () => {
+    try {
+      return normList(parseList(sessionStorage.getItem(BACKUP_FLAG)));
+    } catch (_) {
+      return [];
+    }
+  };
+
+  const isWipeFlagActive = () => {
+    try {
+      return sessionStorage.getItem(WIPE_FLAG) === '1';
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const setWipeFlag = (enabled) => {
+    try {
+      if (enabled) setLS.call(sessionStorage, WIPE_FLAG, '1');
+      else remLS.call(sessionStorage, WIPE_FLAG);
+    } catch (_) {}
+  };
+
+  const writeMirrors = (list) => {
+    const names = list.map((a) => a.name).filter(Boolean);
+    MIRRORS.forEach((mirrorKey) => {
+      try {
+        if (names.length) setLS.call(localStorage, mirrorKey, JSON.stringify(names));
+        else remLS.call(localStorage, mirrorKey);
+      } catch (_) {}
+    });
+  };
+
+  const persistAccounts = (list, allowEmpty = false) => {
+    const clean = normList(list);
+    if (!clean.length && !allowEmpty) {
+      const backup = readBackup();
+      if (backup.length) return backup;
+    }
+
+    setWipeFlag(clean.length === 0 && allowEmpty);
+
+    const json = JSON.stringify(clean);
+    setLS.call(localStorage, KEY, json);
+    lastSavedJson = json;
+
+    if (clean.length > 0) saveBackup(clean);
+    writeMirrors(clean);
+
+    window.amrAccounts = clean;
+
+    if (typeof window.saveAccountsList === 'function' && !window.saveAccountsList.__7cGuard) {
+      try {
+        window.saveAccountsList(clean);
+      } catch (_) {}
+    }
+
+    return clean;
+  };
+
+  const readCurrentAccounts = () => {
+    const primaryRaw = localStorage.getItem(KEY);
+    const primaryList = normList(parseList(primaryRaw));
+    if (primaryList.length) return primaryList;
+
+    if (!isWipeFlagActive()) {
+      const backup = readBackup();
+      if (backup.length) {
+        return persistAccounts(backup, false);
+      }
+    }
+    return [];
+  };
+
+  const renderAccountsTableNow = () => {
+    if (repainting) return;
+    repainting = true;
+    try {
+      const list = readCurrentAccounts();
+      window.amrAccounts = list;
+
+      if (typeof window.forceRepaintAccountsUI === 'function') {
+        window.forceRepaintAccountsUI(list);
+      } else if (typeof window.updateInitialBalanceHeader === 'function') {
+        try {
+          window.updateInitialBalanceHeader(list);
+        } catch (_) {}
+      }
+
+      if (typeof window.refreshAllAccountTargets === 'function') {
+        try {
+          window.refreshAllAccountTargets(list, { writePrimary: false, silent: true });
+        } catch (_) {}
+      }
+    } finally {
+      repainting = false;
+    }
+  };
+
+  // Seed backup on boot if primary already has accounts
+  const bootList = normList(parseList(localStorage.getItem(KEY)));
+  if (bootList.length) {
+    saveBackup(bootList);
+    window.amrAccounts = bootList;
+  }
+
+  // Intercept Add Account submit for BOTH #amrAddAccountForm and #addAccountForm
+  document.addEventListener(
+    'submit',
+    (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      const isAddForm =
+        form.id === 'amrAddAccountForm' ||
+        form.id === 'addAccountForm' ||
+        Boolean(form.closest('#add-accounts-view'));
+      if (!isAddForm) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const nameInput =
+        form.querySelector('#accNameInput, #accountNameInput, #amrAccountName, input[name="accountName"]') ||
+        form.querySelector('input[type="text"]');
+      const sectionInput = form.querySelector('#accSectionInput, select');
+      const balanceInput =
+        form.querySelector('#accBalanceInput, #openingBalanceInput, #accountOpeningBalance, input[type="number"]');
+
+      const name = String(nameInput?.value || '').trim();
+      const section = String(sectionInput?.value || 'Bank Account').trim() || 'Bank Account';
+      const balance = Number(balanceInput?.value ?? 0) || 0;
 
       if (!name) {
         alert('Please enter a valid account name.');
         return;
       }
 
-      const accounts = window.getAmrAccounts();
-      if (accounts.some((acc) => normalizeAccountKey(acc.name) === normalizeAccountKey(name))) {
+      const keyOf = (s) =>
+        typeof window.normalizeAccountKey === 'function'
+          ? window.normalizeAccountKey(s)
+          : String(s || '').trim().toLowerCase();
+
+      const list = readCurrentAccounts();
+      if (list.some((a) => keyOf(a.name) === keyOf(name))) {
         alert('An account with this name already exists!');
         return;
       }
 
-      accounts.push({
-        id: `acc_${slugify(name) || Date.now()}`,
+      list.push({
+        id: makeAccountId(name, list.length),
         name,
         section,
         balance
       });
 
-      const saved = saveAccountsList(accounts);
+      const saved = persistAccounts(list, false);
+
       form.reset();
       if (balanceInput) balanceInput.value = '0.00';
 
-      refreshAllViews(saved);
-      emitSyncEvents({ accountName: name });
+      renderAccountsTableNow();
+      window.dispatchEvent(
+        new CustomEvent('amr_accounts_updated', {
+          detail: { accounts: saved, __fromPatch: true }
+        })
+      );
+    },
+    true
+  );
+
+  // Wrap single-account delete if present so empty lists are explicitly allowed
+  const wrapSingleDelete = () => {
+    const orig = window.deleteAmrAccount;
+    if (typeof orig !== 'function' || orig.__7cWrapped) return;
+
+    const wrapped = function (idOrName, ...args) {
+      const before = readCurrentAccounts();
+      const out = orig.apply(this, [idOrName, ...args]);
+      const after = normList(parseList(localStorage.getItem(KEY)));
+      const allowEmpty = before.length === 1 && after.length === 0;
+      persistAccounts(after, allowEmpty);
+      renderAccountsTableNow();
+      return out;
+    };
+    wrapped.__7cWrapped = true;
+    window.deleteAmrAccount = wrapped;
+  };
+
+  // Wrap Master Head cascade delete so non-account heads never wipe accounts
+  const wrapDelete = () => {
+    const orig = window.deleteMasterHeadCascade;
+    if (typeof orig !== 'function' || orig.__7cWrapped) return;
+
+    const wrapped = function (...args) {
+      const sel = document.getElementById('masterHeadDeleteSelect');
+      const resolved =
+        typeof window.resolveMasterKey === 'function'
+          ? window.resolveMasterKey(sel?.value)
+          : String(sel?.value || '').trim().toUpperCase();
+      const isAll = resolved === 'ACCOUNTS' || resolved === 'ACCOUNT';
+
+      const before = readCurrentAccounts();
+      if (isAll) setWipeFlag(true);
+
+      const out = orig.apply(this, args);
+      const after = normList(parseList(localStorage.getItem(KEY)));
+
+      if (!isAll && before.length > 0 && after.length === 0) {
+        persistAccounts(before, false);
+      } else {
+        persistAccounts(after, isAll);
+      }
+
+      renderAccountsTableNow();
+      return out;
+    };
+    wrapped.__7cWrapped = true;
+    window.deleteMasterHeadCascade = wrapped;
+  };
+
+  // Keep external updates in sync without creating feedback loops
+  window.addEventListener('amr_accounts_updated', (e) => {
+    if (e?.detail?.__fromPatch || repainting) return;
+    const incoming = Array.isArray(e?.detail?.accounts) ? normList(e.detail.accounts) : null;
+    if (incoming && incoming.length) {
+      const json = JSON.stringify(incoming);
+      if (json !== lastSavedJson) {
+        persistAccounts(incoming, false);
+      }
+    }
+    renderAccountsTableNow();
+  });
+
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === KEY || MIRRORS.includes(e.key)) {
+      renderAccountsTableNow();
+    }
+  });
+
+  window.renderAccountsTableNow = renderAccountsTableNow;
+  window.persistAmrAccounts = persistAccounts;
+
+  ['DOMContentLoaded', 'load'].forEach((ev) => {
+    window.addEventListener(ev, () => {
+      wrapSingleDelete();
+      wrapDelete();
+      renderAccountsTableNow();
     });
-  }
+  });
+
+  wrapSingleDelete();
+  wrapDelete();
+  setTimeout(renderAccountsTableNow, 30);
+})();
 
   // --------------------------------------------------------------------------
   // 8. TABLE ALIGNMENT, DROPDOWNS & VIEW RENDERING
@@ -12406,4 +13364,626 @@ window.toggleSidebar = function() {
   } else {
     renderReportsSubheadView();
   }
+})();
+
+// ============================================================================
+// AMR MANAGEMENT SYSTEM - MASTER HEAD CASCADE DELETE & RECOVERY MODULE
+// ============================================================================
+(function () {
+  if (window.__amrMasterHeadDeleteRecoveryLoaded) return;
+  window.__amrMasterHeadDeleteRecoveryLoaded = true;
+
+  const RECOVERY_KEY = 'amr_deleted_master_backups_v1';
+  const MAX_BACKUPS = 25;
+
+  const MASTER_HEAD_CONFIG = {
+    ACCOUNTS: {
+      label: 'ACCOUNTS',
+      accountSections: ['Bank Account', 'Cash Account', 'Asset', 'Liability', 'Expense', 'Income', 'Accounts'],
+      keyPatterns: ['amr_accounts', 'amr_add_accounts', 'amr_custom_accounts', 'amr_account_heads', 'amr_record_files', 'amr_files'],
+      exactKeys: ['amr_users']
+    },
+    BANKS: {
+      label: 'BANKS',
+      accountSections: ['Bank Account'],
+      keyPatterns: ['settlement', 'statement', 'bank'],
+      exactKeys: []
+    },
+    BILLS: {
+      label: 'BILLS',
+      accountSections: ['Expense'],
+      keyPatterns: ['electricity', 'gas', 'ptcl', 'internet', 'pra', 'water', 'bill'],
+      exactKeys: []
+    },
+    TAX: {
+      label: 'TAX',
+      accountSections: [],
+      keyPatterns: ['nawaz', 'umer', 'abubakar', 'rehana', 'sadia', 'tax'],
+      exactKeys: []
+    },
+    'SECTION BILLS': {
+      label: 'SECTION BILLS',
+      accountSections: [],
+      keyPatterns: ['allama', 'cantt', 'gohadpur', 'home', 'other', 'section'],
+      exactKeys: []
+    },
+    INVENTORIES: {
+      label: 'INVENTORIES',
+      accountSections: [],
+      keyPatterns: ['pepsi', 'raw_material', 'raw-material', 'daily_expense', 'daily-expense', 'inventory'],
+      exactKeys: []
+    },
+    HR: {
+      label: 'HR',
+      accountSections: [],
+      keyPatterns: ['amr_hr_', 'employee', 'attendance', 'attendence', 'loan', 'salary', 'department'],
+      exactKeys: []
+    },
+    REPORTS: {
+      label: 'REPORTS',
+      accountSections: [],
+      keyPatterns: ['report', 'ledger'],
+      exactKeys: []
+    }
+  };
+
+  const PROTECTED_KEYS = new Set([
+    RECOVERY_KEY,
+    'amr_dash_transparent_boxes_v1',
+    'amr_master_text_icon_color_v1',
+    'amr_custom_wallpaper'
+  ]);
+
+  function canModify() {
+    return typeof window.canModifyData === 'function' ? window.canModifyData() : true;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeParseArray(key) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function getBackups() {
+    return safeParseArray(RECOVERY_KEY);
+  }
+
+  function saveBackups(backups) {
+    try {
+      localStorage.setItem(RECOVERY_KEY, JSON.stringify(backups.slice(0, MAX_BACKUPS)));
+    } catch (err) {
+      console.error('Failed to save recovery backup:', err);
+    }
+  }
+
+  function findMatchingStorageKeys(masterKey) {
+    const cfg = MASTER_HEAD_CONFIG[masterKey];
+    if (!cfg) return [];
+
+    const allKeys = Object.keys(localStorage).filter((k) => !PROTECTED_KEYS.has(k));
+    const matched = new Set(cfg.exactKeys.filter((k) => localStorage.getItem(k) !== null));
+
+    allKeys.forEach((k) => {
+      const low = k.toLowerCase();
+      if (cfg.keyPatterns.some((pat) => low.includes(pat.toLowerCase()))) {
+        matched.add(k);
+      }
+    });
+
+    return Array.from(matched);
+  }
+
+  function pruneAccountsListForMasterHead(masterKey) {
+    const cfg = MASTER_HEAD_CONFIG[masterKey];
+    if (!cfg) return null;
+
+    const raw = localStorage.getItem('amr_accounts_list');
+    if (!raw) return null;
+
+    try {
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return null;
+
+      if (masterKey === 'ACCOUNTS') {
+        localStorage.setItem('amr_accounts_list', JSON.stringify([]));
+        return list;
+      }
+
+      if (!cfg.accountSections.length) return null;
+      const sectionsLower = new Set(cfg.accountSections.map((s) => s.toLowerCase()));
+      const removed = [];
+      const kept = list.filter((acc) => {
+        const sec = String(acc?.section || acc?.type || '').toLowerCase();
+        if (sectionsLower.has(sec)) {
+          removed.push(acc);
+          return false;
+        }
+        return true;
+      });
+
+      if (removed.length > 0) {
+        localStorage.setItem('amr_accounts_list', JSON.stringify(kept));
+        return removed;
+      }
+    } catch {}
+    return null;
+  }
+
+  function refreshDependentViews() {
+    if (typeof window.renderAccountsTable === 'function') window.renderAccountsTable();
+    if (typeof window.populateAmrBankDropdowns === 'function') window.populateAmrBankDropdowns();
+    if (typeof window.populateRawAccountSelect === 'function') window.populateRawAccountSelect();
+    if (typeof window.renderSettlementTable === 'function') window.renderSettlementTable();
+    if (typeof window.renderStatementTable === 'function') window.renderStatementTable();
+    if (typeof window.renderRawMaterialView === 'function') window.renderRawMaterialView();
+    if (typeof window.renderUsers === 'function') window.renderUsers();
+    if (typeof window.applySubheadVisibility === 'function') window.applySubheadVisibility();
+    window.dispatchEvent(new CustomEvent('amr_accounts_updated'));
+  }
+
+  function updateReminderBanner(backup) {
+    const banner = document.getElementById('deleteReminderBanner');
+    const textEl = document.getElementById('deleteReminderText');
+    if (!banner || !textEl) return;
+
+    if (!backup) {
+      banner.style.display = 'none';
+      return;
+    }
+
+    const keyCount = Object.keys(backup.storageSnapshot || {}).length;
+    textEl.innerHTML =
+      `<strong>Reminder:</strong> Deleted <strong>${escapeHtml(backup.masterHead)}</strong> and its subhead records (${keyCount} storage key(s) backed up). Click <strong>Recover Last Deleted Data</strong> to restore everything as before.`;
+    banner.style.display = 'flex';
+  }
+
+  window.renderRecoveryBin = function () {
+    const backups = getBackups();
+    const countEl = document.getElementById('recoverySnapshotCount');
+    const tbody = document.getElementById('recoverySnapshotsBody');
+    if (countEl) countEl.textContent = String(backups.length);
+    if (!tbody) return;
+
+    if (!backups.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="padding: 12px; text-align: center; color: #64748b;">No deleted data backups available.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = backups
+      .map((b) => {
+        const keys = Object.keys(b.storageSnapshot || {});
+        return `
+          <tr style="border-bottom: 1px solid rgba(255,255,255,0.08);">
+            <td style="padding: 8px; color: #94a3b8; white-space: nowrap;">${escapeHtml(b.deletedAtLabel)}</td>
+            <td style="padding: 8px; font-weight: 600; color: #fff;">${escapeHtml(b.masterHead)}</td>
+            <td style="padding: 8px; color: #cbd5e1;">${keys.length} key(s)</td>
+            <td style="padding: 8px; text-align: right;">
+              <button type="button" data-recover-id="${escapeHtml(b.id)}" style="background: #16a34a; color: #fff; border: none; padding: 5px 12px; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 11px;">
+                Recover
+              </button>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  };
+
+  window.recoverMasterHeadBackup = function (backupId) {
+    if (!canModify()) {
+      alert('Viewer accounts are view-only and cannot recover data.');
+      return;
+    }
+
+    const backups = getBackups();
+    const idx = backups.findIndex((b) => b.id === backupId);
+    if (idx === -1) return;
+
+    const backup = backups[idx];
+    const snapshot = backup.storageSnapshot || {};
+
+    Object.entries(snapshot).forEach(([key, value]) => {
+      if (value === null || value === undefined) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, value);
+      }
+    });
+
+    if (Array.isArray(backup.removedAccountEntries) && backup.removedAccountEntries.length > 0) {
+      const currentList = safeParseArray('amr_accounts_list');
+      const existingIds = new Set(currentList.map((a) => a?.id || JSON.stringify(a)));
+      const merged = [...currentList];
+      backup.removedAccountEntries.forEach((acc) => {
+        const sig = acc?.id || JSON.stringify(acc);
+        if (!existingIds.has(sig)) {
+          existingIds.add(sig);
+          merged.push(acc);
+        }
+      });
+      localStorage.setItem('amr_accounts_list', JSON.stringify(merged));
+    }
+
+    backups.splice(idx, 1);
+    saveBackups(backups);
+
+    updateReminderBanner(backups[0] || null);
+    window.renderRecoveryBin();
+    refreshDependentViews();
+    alert(`Recovered all data for "${backup.masterHead}" back to its previous state.`);
+  };
+
+  function deleteMasterHeadCascade() {
+    if (!canModify()) {
+      alert('Viewer accounts are view-only and cannot delete master head records.');
+      return;
+    }
+
+    const select = document.getElementById('masterHeadDeleteSelect');
+    const masterKey = select?.value || '';
+    if (!masterKey || !MASTER_HEAD_CONFIG[masterKey]) {
+      alert('Please select a master head first.');
+      return;
+    }
+
+    const matchedKeys = findMatchingStorageKeys(masterKey);
+    const confirmed = confirm(
+      `WARNING: Delete all records in "${masterKey}" and all of its subheads (${matchedKeys.length} storage key(s))?\n\nA recovery backup will be created so you can restore it later.`
+    );
+    if (!confirmed) return;
+
+    const storageSnapshot = {};
+    if (localStorage.getItem('amr_accounts_list') !== null) {
+      storageSnapshot.amr_accounts_list = localStorage.getItem('amr_accounts_list');
+    }
+    matchedKeys.forEach((key) => {
+      storageSnapshot[key] = localStorage.getItem(key);
+    });
+
+    const removedAccountEntries = pruneAccountsListForMasterHead(masterKey);
+
+    matchedKeys.forEach((key) => {
+      if (key === 'amr_users') {
+        // Keep a minimal admin fallback if needed, or remove after snapshot
+        localStorage.removeItem(key);
+      } else {
+        localStorage.removeItem(key);
+      }
+    });
+
+    const backup = {
+      id: `bak_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      masterHead: masterKey,
+      deletedAt: new Date().toISOString(),
+      deletedAtLabel: new Date().toLocaleString(),
+      storageSnapshot,
+      removedAccountEntries
+    };
+
+    const backups = getBackups();
+    backups.unshift(backup);
+    saveBackups(backups);
+
+    updateReminderBanner(backup);
+    window.renderRecoveryBin();
+    refreshDependentViews();
+    alert(`Deleted "${masterKey}" and its subhead records. Reminder: Use "Recover Last Deleted Data" or the Recovery Bin to restore.`);
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const deleteBtn = document.getElementById('deleteMasterHeadRecordsBtn');
+    const toggleBtn = document.getElementById('toggleRecoveryPanelBtn');
+    const panel = document.getElementById('recoverySnapshotsPanel');
+    const quickRecoverBtn = document.getElementById('quickRecoverLastBtn');
+    const purgeBtn = document.getElementById('clearRecoverySnapshotsBtn');
+    const tbody = document.getElementById('recoverySnapshotsBody');
+
+    deleteBtn?.addEventListener('click', deleteMasterHeadCascade);
+
+    toggleBtn?.addEventListener('click', () => {
+      if (!panel) return;
+      const isHidden = panel.style.display === 'none' || !panel.style.display;
+      panel.style.display = isHidden ? 'block' : 'none';
+      window.renderRecoveryBin();
+    });
+
+    quickRecoverBtn?.addEventListener('click', () => {
+      const latest = getBackups()[0];
+      if (latest) window.recoverMasterHeadBackup(latest.id);
+    });
+
+    purgeBtn?.addEventListener('click', () => {
+      if (!confirm('Permanently purge all recovery backups? You will no longer be able to recover them.')) return;
+      saveBackups([]);
+      updateReminderBanner(null);
+      window.renderRecoveryBin();
+    });
+
+    tbody?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-recover-id]');
+      if (!btn) return;
+      window.recoverMasterHeadBackup(btn.getAttribute('data-recover-id'));
+    });
+
+    const existingBackups = getBackups();
+    if (existingBackups.length > 0) {
+      updateReminderBanner(existingBackups[0]);
+    }
+    window.renderRecoveryBin();
+  });
+})();
+
+
+// ==========================================================================
+// 0. SYNC ADD ACCOUNTS VIEW & DROPDOWNS (NO SEEDING / NO DESTRUCTIVE WIPE)
+// ==========================================================================
+(function () {
+  if (window.__amrAccountsPatchInstalled) return;
+  window.__amrAccountsPatchInstalled = true;
+
+  const PRIMARY_KEY = 'amr_accounts_list';
+  const WIPE_FLAG = '__amr_wipe_accounts_flag';
+  const MIRROR_KEYS =
+    window.__amrPatchMirrorKeys ||
+    (window.__amrPatchMirrorKeys = Object.freeze([
+      'amr_accounts_v1',
+      'amr_add_accounts_v1',
+      'amr_add_accounts'
+    ]));
+
+  const RAW_SET_LS = Storage.prototype.setItem;
+  const RAW_REM_LS = Storage.prototype.removeItem;
+
+  function escHtml(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function defaultAccountId(name) {
+    const slug = String(name || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return `acc_${slug || 'item'}`;
+  }
+
+  function normalizeAccountList(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seenIds = new Set();
+
+    return raw
+      .map((item, idx) => {
+        if (typeof item === 'string') {
+          const name = item.trim();
+          if (!name) return null;
+          let id = defaultAccountId(name);
+          if (seenIds.has(id)) id = `${id}_${idx + 1}`;
+          seenIds.add(id);
+          return { id, name, section: 'Bank Account', balance: 0 };
+        }
+        if (item && typeof item === 'object') {
+          const name = String(item.name || '').trim();
+          if (!name) return null;
+          let id = String(item.id || '').trim() || defaultAccountId(name);
+          if (seenIds.has(id)) id = `${id}_${idx + 1}`;
+          seenIds.add(id);
+          return {
+            id,
+            name,
+            section: String(item.section || item.type || 'Bank Account').trim() || 'Bank Account',
+            balance: Number(item.balance ?? item.openingBalance ?? 0) || 0
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }
+
+  function isWipeFlagActive() {
+    try {
+      return sessionStorage.getItem(WIPE_FLAG) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function readAccountsSafe() {
+    if (isWipeFlagActive()) return [];
+
+    try {
+      const rawPrimary = localStorage.getItem(PRIMARY_KEY);
+      if (rawPrimary !== null) {
+        const parsed = JSON.parse(rawPrimary);
+        if (Array.isArray(parsed)) return normalizeAccountList(parsed);
+      }
+    } catch (_) {}
+
+    for (const key of MIRROR_KEYS) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return normalizeAccountList(parsed);
+        }
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  function syncMirrorKeysOnly(accounts) {
+    const normalized = isWipeFlagActive() ? [] : normalizeAccountList(accounts);
+    const names = normalized.map((a) => a.name).filter(Boolean);
+
+    try {
+      MIRROR_KEYS.forEach((k) => {
+        if (normalized.length === 0) RAW_REM_LS.call(localStorage, k);
+        else RAW_SET_LS.call(localStorage, k, JSON.stringify(names));
+      });
+    } catch (_) {}
+    return normalized;
+  }
+
+  function populateAccountSelects(list) {
+    if (!Array.isArray(list)) return;
+    const wipeActive = isWipeFlagActive();
+
+    const selector = [
+      'select[data-amr-accounts="true"]',
+      '#billAccountSelect',
+      '#billHeadSelect',
+      '#accountSelect',
+      '#bankAccountSelect'
+    ].join(', ');
+
+    document.querySelectorAll(selector).forEach((sel) => {
+      if (sel.id === 'masterHeadDeleteSelect') return;
+
+      const prev = sel.value;
+      const rawPlaceholder = (sel.querySelector('option[value=""]')?.textContent || '').trim();
+      const placeholder =
+        !rawPlaceholder || /loading/i.test(rawPlaceholder) ? 'Select Account' : rawPlaceholder;
+
+      if (
+        list.length === 0 &&
+        !wipeActive &&
+        sel.dataset.amrPopulatedOnce !== '1' &&
+        sel.options.length > 1 &&
+        !/loading/i.test(sel.textContent)
+      ) {
+        return;
+      }
+
+      sel.innerHTML =
+        `<option value="">${escHtml(placeholder)}</option>` +
+        list
+          .map((a) => `<option value="${escHtml(a.name)}">${escHtml(a.name)}</option>`)
+          .join('');
+
+      sel.dataset.amrPopulatedOnce = '1';
+      if (prev && list.some((a) => a.name === prev)) sel.value = prev;
+      else sel.value = '';
+    });
+  }
+
+  function refreshAllAccountTargets(accounts, opts = {}) {
+    installSwitchViewHook();
+
+    const list = isWipeFlagActive()
+      ? []
+      : Array.isArray(accounts)
+        ? normalizeAccountList(accounts)
+        : readAccountsSafe();
+
+    if (opts.writePrimary) {
+      if (typeof window.saveAccountsList === 'function' && !window.saveAccountsList.__7cGuard) {
+        try { window.saveAccountsList(list); } catch (_) {}
+      } else {
+        try {
+          RAW_SET_LS.call(localStorage, PRIMARY_KEY, JSON.stringify(list));
+        } catch (_) {}
+      }
+    }
+
+    syncMirrorKeysOnly(list);
+
+    if (typeof window.renderAccountsTable === 'function') {
+      try { window.renderAccountsTable(list); } catch (_) {}
+    }
+    if (typeof window.renderAccountsAndLedgerView === 'function') {
+      try { window.renderAccountsAndLedgerView(list); } catch (_) {}
+    }
+    if (typeof window.populateBillAccountDropdown === 'function') {
+      try { window.populateBillAccountDropdown(list); } catch (_) {}
+    }
+
+    populateAccountSelects(list);
+
+    if (!opts.silent) {
+      window.dispatchEvent(
+        new CustomEvent('amr_accounts_updated', {
+          detail: { accounts: list, __fromPatch: true }
+        })
+      );
+    }
+  }
+
+  function installSwitchViewHook() {
+    const orig = window.switchView;
+    if (typeof orig !== 'function' || orig.__amrPatchWrapped) return;
+
+    const wrapped = function (viewId, ...args) {
+      const res = orig.apply(this, [viewId, ...args]);
+      const normalized = String(viewId || '').toLowerCase();
+      if (normalized === 'add-accounts-view' || normalized === 'ledger-view') {
+        refreshAllAccountTargets(undefined, { writePrimary: false, silent: true });
+        if (typeof window.renderSubheadAccounts === 'function') {
+          try { window.renderSubheadAccounts(); } catch (_) {}
+        }
+        if (typeof window.setupAddAccountForm === 'function') {
+          try { window.setupAddAccountForm(); } catch (_) {}
+        }
+      }
+      return res;
+    };
+    wrapped.__amrPatchWrapped = true;
+    window.switchView = wrapped;
+  }
+
+  window.addEventListener('amr_accounts_updated', (e) => {
+    if (e?.detail?.__fromPatch) return;
+    const list = isWipeFlagActive()
+      ? []
+      : Array.isArray(e?.detail?.accounts)
+        ? normalizeAccountList(e.detail.accounts)
+        : readAccountsSafe();
+    populateAccountSelects(list);
+    if (typeof window.populateBillAccountDropdown === 'function') {
+      try { window.populateBillAccountDropdown(list); } catch (_) {}
+    }
+  });
+
+  window.addEventListener('storage', (e) => {
+    if (e.key && e.key !== PRIMARY_KEY && !MIRROR_KEYS.includes(e.key)) return;
+    const list = readAccountsSafe();
+    populateAccountSelects(list);
+    if (typeof window.populateBillAccountDropdown === 'function') {
+      try { window.populateBillAccountDropdown(list); } catch (_) {}
+    }
+  });
+
+  window.syncAccountKeys = syncMirrorKeysOnly;
+  window.refreshAllAccountTargets = refreshAllAccountTargets;
+
+  const init = () => {
+    installSwitchViewHook();
+    refreshAllAccountTargets(undefined, { writePrimary: false, silent: true });
+    setTimeout(() => refreshAllAccountTargets(undefined, { writePrimary: false, silent: true }), 250);
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+  window.addEventListener('load', () => {
+    installSwitchViewHook();
+    refreshAllAccountTargets(undefined, { writePrimary: false, silent: true });
+  }, { once: true });
 })();

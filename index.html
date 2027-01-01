@@ -113,7 +113,7 @@
         <!-- Accounts Master Head -->
         <div class="master-head collapsed" data-subhead="accounts-sub-links">
           <div class="master-head-content">
-            <img src="accounts.png" alt="Icon" class="menu-icon">  
+            <img src="account.png" alt="Icon" class="menu-icon">  
             <span class="master-text">ACCOUNTS</span>
           </div>
           <span class="arrow">▼</span>
@@ -145,7 +145,7 @@
         <!-- 1. BILLS (Index 0) -->
         <div class="master-head collapsed" data-index="0">
           <div class="master-head-content">
-            <img src="bil.png" alt="Icon" class="menu-icon">  
+            <img src="Bill.png" alt="Icon" class="menu-icon">  
             <span class="master-text">BILLS</span>
           </div>
           <span class="arrow">▼</span>
@@ -178,7 +178,7 @@
         <!-- 3. SECTION BILLS (Index 2) -->
         <div class="master-head collapsed" data-index="2">
           <div class="master-head-content">
-            <img src="Departments.png" alt="Icon" class="menu-icon">
+            <img src="section bill.png" alt="Icon" class="menu-icon">
             <span class="master-text">SECTION BILLS</span>
           </div>
           <span class="arrow">▼</span>
@@ -197,7 +197,7 @@
         <div class="main-head">INVENTORIES</div>
         <div class="master-head collapsed">
           <div class="master-head-content">
-            <img src="Inventory.png" alt="Icon" class="menu-icon">
+            <img src="inventory.png" alt="Icon" class="menu-icon">
             <span class="master-text">INVENTORIES</span>
           </div>
           <span class="arrow">▼</span>
@@ -234,7 +234,7 @@
         <div class="main-head">REPORTS</div>
         <div class="master-head collapsed">
           <div class="master-head-content">
-            <img src="tax.png" alt="Icon" class="menu-icon">
+            <img src="report.png" alt="Icon" class="menu-icon">
             <span class="master-text">REPORTS</span>
           </div>
           <span class="arrow">▼</span>
@@ -395,6 +395,72 @@
       </tbody>
     </table>
   </div>
+
+     <!-- Master Head Cascade Delete & Recovery Card -->
+<div id="masterHeadDeleteCard" style="background: rgba(15, 23, 42, 0.75); padding: 20px; border-radius: 8px; margin-bottom: 25px; border: 1px solid rgba(239, 68, 68, 0.35);">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+    <div>
+      <h3 style="margin: 0; font-size: 16px; color: #f87171;">Master Head Cascade Delete &amp; Recovery</h3>
+      <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">
+        Select a master head to delete its records and all subhead records. A backup snapshot is saved automatically for recovery.
+      </p>
+    </div>
+    <button type="button" id="toggleRecoveryPanelBtn" style="background: #334155; color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px;">
+      ♻️ Recovery Bin (<span id="recoverySnapshotCount">0</span>)
+    </button>
+  </div>
+
+  <!-- Reminder Banner (shown after a delete) -->
+  <div id="deleteReminderBanner" style="display: none; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.5); color: #fde68a; padding: 12px 14px; border-radius: 6px; margin-bottom: 14px; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+    <span id="deleteReminderText" style="font-size: 13px;"></span>
+    <button type="button" id="quickRecoverLastBtn" style="background: #16a34a; color: #fff; border: none; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px;">
+      ↩️ Recover Last Deleted Data
+    </button>
+  </div>
+
+  <!-- Selector + Delete Button -->
+  <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;">
+    <div style="flex: 1; min-width: 240px;">
+      <label for="masterHeadDeleteSelect" style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 5px;">Select Master Head (Includes All Subheads)</label>
+      <select id="masterHeadDeleteSelect" style="width: 100%; padding: 9px 12px; background: #1e293b; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; color: #fff;">
+        <option value="">-- Select Master Head --</option>
+        <option value="ACCOUNTS">ACCOUNTS (Add Accounts, Security, User, Record Files)</option>
+        <option value="BANKS">BANKS (Settlement, Statement)</option>
+        <option value="BILLS">BILLS (Electricity, Gas, PTCL, Internet, PRA, Water)</option>
+        <option value="TAX">TAX (Nawaz, Umer, Abubakar, Rehana Andleeb, Sadia Jabeen)</option>
+        <option value="SECTION BILLS">SECTION BILLS (Allama Iqbal, Cantt, Gohadpur, Home, Others)</option>
+        <option value="INVENTORIES">INVENTORIES (Pepsi, Raw Material, Daily Expense)</option>
+        <option value="HR">HR (Employees, Attendance, Loan, Departments, Attendance List, Salary)</option>
+        <option value="REPORTS">REPORTS (Reports, Ledger)</option>
+      </select>
+    </div>
+
+    <button type="button" id="deleteMasterHeadRecordsBtn" style="background: #dc2626; color: #fff; border: none; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-weight: 600; height: 38px;">
+      🗑️ Delete Record
+    </button>
+  </div>
+
+  <!-- Recovery Snapshots Table -->
+  <div id="recoverySnapshotsPanel" style="display: none; margin-top: 16px; background: #0f172a; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 14px; overflow-x: auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+      <strong style="font-size: 13px; color: #38bdf8;">Deleted Data Backups (Recoverable)</strong>
+      <button type="button" id="clearRecoverySnapshotsBtn" style="background: transparent; color: #f87171; border: 1px solid rgba(248,113,113,0.4); padding: 4px 10px; border-radius: 5px; cursor: pointer; font-size: 11px;">Purge Backups</button>
+    </div>
+    <table style="width: 100%; border-collapse: collapse; font-size: 12px; color: #e2e8f0;">
+      <thead>
+        <tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color: #94a3b8; text-align: left;">
+          <th style="padding: 8px;">Deleted At</th>
+          <th style="padding: 8px;">Master Head</th>
+          <th style="padding: 8px;">Keys Backed Up</th>
+          <th style="padding: 8px; text-align: right;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="recoverySnapshotsBody">
+        <tr><td colspan="4" style="padding: 12px; text-align: center; color: #64748b;">No backups yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
 </section>
 
       <!-- 2. Files View -->
